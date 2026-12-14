@@ -1,0 +1,6 @@
+# pnpm 11+ reads dependency build decisions from this file.
+# true = run the package's install scripts, false = do not run them.
+allowBuilds:
+  '@firebase/util': true
+  esbuild: true
+  protobufjs: true
