@@ -1,0 +1,37 @@
+name: Close duplicate PRs
+
+# Runs when the policy script changes, or by hand with the Run workflow button.
+# It closes old bot pull requests that repeat merged work and deletes their branches.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/close-duplicate-prs.yml
+      - scripts/close-duplicate-prs.mjs
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print the plan only'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Close duplicates
+        run: node scripts/close-duplicate-prs.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
