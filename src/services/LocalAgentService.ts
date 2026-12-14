@@ -108,7 +108,9 @@ class LocalAgentService {
     if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       throw new Error('Local agent not connected');
     }
-    this.socket.send(JSON.stringify({ type: 'input', data: command + '\r\n' }));
+    // The agent runs shell commands from {type:'run'}; {type:'input'} only
+    // writes to a process that is already running.
+    this.socket.send(JSON.stringify({ type: 'run', command }));
   }
 
   writeInput(data: string) {
