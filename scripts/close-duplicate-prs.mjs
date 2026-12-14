@@ -5,6 +5,9 @@
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
 const dryRun = String(process.env.DRY_RUN || 'false').toLowerCase() === 'true';
+// Off by default: one comment per closed pull request also sends one
+// notification per pull request.
+const commentOnClose = String(process.env.COMMENT_ON_CLOSE || 'false').toLowerCase() === 'true';
 
 // Pull requests that still need a decision. All other old bot pull requests
 // are duplicates of a change that is already merged.
@@ -80,7 +83,9 @@ for (const pull of targets) {
   if (dryRun) continue;
 
   try {
-    await api(`/issues/${pull.number}/comments`, 'POST', { body: COMMENT });
+    if (commentOnClose) {
+      await api(`/issues/${pull.number}/comments`, 'POST', { body: COMMENT });
+    }
     await api(`/pulls/${pull.number}`, 'PATCH', { state: 'closed' });
     closed += 1;
   } catch (error) {
