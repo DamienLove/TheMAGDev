@@ -1,3 +1,5 @@
+import { webContainerService } from '../../services/WebContainerService';
+import localAgentService from '../../services/LocalAgentService';
 import React, { useState } from 'react';
 
 export interface Breakpoint {
@@ -91,12 +93,17 @@ const DebugPanel: React.FC<DebugPanelProps> = ({ className }) => {
     setSession(null);
   };
 
-  const handleContinue = () => {
-    if (session) {
-      setSession({ ...session, status: 'running' });
-      setTimeout(() => {
-        setSession(prev => prev ? { ...prev, status: 'paused', currentLine: 23 } : null);
-      }, 500);
+  const handleContinue = async () => {
+    if (!session) return;
+    setSession({ ...session, status: 'running' });
+    try {
+      if (localAgentService.connected) {
+        localAgentService.runCommand('continue');
+      } else if (webContainerService.isReady()) {
+        await webContainerService.writeInput('c\n');
+      }
+    } catch (error) {
+      console.error('Debug continue failed:', error);
     }
   };
 

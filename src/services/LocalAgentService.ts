@@ -7,6 +7,10 @@ class LocalAgentService {
   private statusCallback: ((status: AgentStatus) => void) | null = null;
   private cwdCallback: ((cwd: string) => void) | null = null;
 
+  get connected(): boolean {
+    return this.socket !== null && this.socket.readyState === WebSocket.OPEN;
+  }
+
   setOutputCallback(callback: TerminalOutput) {
     this.outputCallback = callback;
   }
