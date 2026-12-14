@@ -16,14 +16,10 @@ function parseBool(value, fallback = false) {
 }
 
 function listLocalFiles(root, base = '', out = []) {
-    const current = path.join(root, base);
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+    for (const entry of fs.readdirSync(path.join(root, base), { withFileTypes: true })) {
         const rel = base ? `${base}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) {
-            listLocalFiles(root, rel, out);
-        } else {
-            out.push(rel);
-        }
+        if (entry.isDirectory()) listLocalFiles(root, rel, out);
+        else out.push(rel);
     }
     return out;
 }
@@ -37,35 +33,22 @@ function listLocalDirs(files) {
             dirs.add(parts.slice(0, i).join('/'));
         }
     }
-    return dirs;
+    return [...dirs].sort((a, b) => a.split('/').length - b.split('/').length);
 }
 
-async function collectRemoteFiles(client, remoteRoot) {
-    const files = [];
-    const dirs = [];
-
-    const walk = async (rel) => {
-        const target = rel ? `${remoteRoot}/${rel}` : remoteRoot;
-        const items = await client.list(target);
-        for (const item of items) {
-            const childRel = rel ? `${rel}/${item.name}` : item.name;
-            if (item.isDirectory) {
-                dirs.push(childRel);
-                await walk(childRel);
-            } else {
-                files.push(childRel);
-            }
-        }
-    };
-
-    await walk('');
-    return { files, dirs };
+async function collectRemoteFiles(client, base, rel = '', out = []) {
+    const target = base ? (rel ? `${base}/${rel}` : base) : (rel ? `/${rel}` : '/');
+    for (const item of await client.list(target)) {
+        const childRel = rel ? `${rel}/${item.name}` : item.name;
+        if (item.isDirectory) await collectRemoteFiles(client, base, childRel, out);
+        else out.push(childRel);
+    }
+    return out;
 }
 
 async function deploy() {
     const client = new ftp.Client();
     client.ftp.timeout = 120000;
-    // client.ftp.verbose = true; // Turn on if debugging is needed
 
     const localRoot = 'dist';
 
@@ -89,6 +72,10 @@ async function deploy() {
 
         const localFiles = listLocalFiles(localRoot);
         const localDirs = listLocalDirs(localFiles);
+        const base = remotePath === '/' ? '' : remotePath.replace(/\/+$/, '');
+        const remote = (rel) => (base ? `${base}/${rel}` : `/${rel}`);
+
+        const removedFiles = [];
 
         await client.access({
             host,
@@ -101,44 +88,45 @@ async function deploy() {
 
         console.log("Connected to FTP.");
 
-        await client.cd("/");
-        await client.ensureDir(remotePath);
-        await client.cd(remotePath);
-
         if (dryRun) {
-            console.log(`[dry run] ${localFiles.length} local files would be uploaded to '${remotePath}'.`);
-            const remote = await collectRemoteFiles(client, '.');
-            const stale = remote.files.filter((file) => !localFiles.includes(file));
-            console.log(`[dry run] ${stale.length} remote files would be removed.`);
-            remote.files.forEach((file) => console.log(`  keep/upload ${file}`));
+            const existing = await collectRemoteFiles(client, base);
+            const stale = existing.filter((file) => {
+                if (localFiles.includes(file)) return false;
+                const parent = path.posix.dirname(file);
+                return parent === '.' || localDirs.includes(parent);
+            });
+            console.log(`[dry run] ${localFiles.length} files would be uploaded to '${remotePath}'.`);
+            console.log(`[dry run] ${stale.length} stale files inside the build folders would be removed.`);
             stale.forEach((file) => console.log(`  remove ${file}`));
+            console.log("[dry run] Files in other folders are never touched.");
             return;
         }
 
+        // Create folders first: uploadFrom() does not create parent folders.
+        for (const dir of localDirs) {
+            await client.ensureDir(remote(dir));
+        }
+
         // Upload first. If an upload fails, the live site keeps its current files.
+        await client.cd(base || '/');
         for (const file of localFiles) {
-            const remoteFile = `${remotePath.replace(/\/$/, '')}/${file}`;
-            await client.uploadFrom(path.join(localRoot, file), remoteFile);
+            await client.uploadFrom(path.join(localRoot, file), file);
         }
         console.log(`Uploaded ${localFiles.length} files.`);
 
-        // Remove only files that are no longer part of the build.
-        const remote = await collectRemoteFiles(client, '.');
-        const staleFiles = remote.files.filter((file) => !localFiles.includes(file));
-        for (const file of staleFiles) {
-            await client.remove(`${remotePath.replace(/\/$/, '')}/${file}`);
+        // Remove only stale files inside folders that belong to the build.
+        // Folders that the build does not have (for example an "uploads" folder)
+        // and anything inside them are left alone.
+        const existing = await collectRemoteFiles(client, base);
+        for (const file of existing) {
+            if (localFiles.includes(file)) continue;
+            const parent = path.posix.dirname(file);
+            if (parent !== '.' && !localDirs.includes(parent)) continue;
+            await client.remove(remote(file));
+            removedFiles.push(file);
         }
-        console.log(`Removed ${staleFiles.length} stale files.`);
-
-        // Remove directories that are no longer part of the build, deepest first.
-        const staleDirs = remote.dirs
-            .filter((dir) => !localDirs.has(dir))
-            .sort((a, b) => b.split('/').length - a.split('/').length);
-        for (const dir of staleDirs) {
-            await client.removeDir(`${remotePath.replace(/\/$/, '')}/${dir}`);
-        }
-        if (staleDirs.length > 0) {
-            console.log(`Removed ${staleDirs.length} stale folders.`);
+        if (removedFiles.length > 0) {
+            console.log(`Removed ${removedFiles.length} stale files inside the build.`);
         }
 
         console.log("Upload complete!");

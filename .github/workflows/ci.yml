@@ -17,10 +17,21 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          node --version
+          corepack enable
+          set +e
+          output=$(corepack pnpm install --frozen-lockfile 2>&1)
+          status=$?
+          echo "$output" | tail -30
+          if [ $status -ne 0 ]; then
+            reason=$(echo "$output" | grep -m1 -E "ERR_PNPM|Error" | head -c 400)
+            echo "::error title=pnpm install failed::$reason"
+            exit $status
+          fi
 
       - name: Type check
-        run: npm run typecheck
+        run: corepack pnpm typecheck
 
       - name: Build
-        run: npm run build
+        run: corepack pnpm build

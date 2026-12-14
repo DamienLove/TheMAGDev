@@ -27,3 +27,8 @@ dist-ssr
 
 themagdev-a4363-firebase-adminsdk-fbsvc-cd9d0305c9.json
 secrets/
+
+# Bot journals. Do not track them: they only add merge conflicts.
+.jules/
+.Jules/
+TASKS_STATUS.txt
