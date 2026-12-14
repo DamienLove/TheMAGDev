@@ -12,20 +12,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          node --version
+          corepack enable
+          set +e
+          output=$(corepack pnpm install --frozen-lockfile 2>&1)
+          status=$?
+          echo "$output" | tail -30
+          if [ $status -ne 0 ]; then
+            reason=$(echo "$output" | grep -m1 -E "ERR_PNPM|Error" | head -c 400)
+            echo "::error title=pnpm install failed::$reason"
+            exit $status
+          fi
 
       - name: Type check
-        run: pnpm typecheck
+        run: corepack pnpm typecheck
 
       - name: Build
-        run: pnpm build
+        run: corepack pnpm build
