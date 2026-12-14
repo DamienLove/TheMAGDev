@@ -1,9 +1,9 @@
 import React from 'react';
-import { PurchasesPackage } from '@revenuecat/purchases-js';
+import { Package } from '@revenuecat/purchases-js';
 
 interface PaywallProps {
-  packages: PurchasesPackage[];
-  onPurchase: (pkg: PurchasesPackage) => void;
+  packages: Package[];
+  onPurchase: (pkg: Package) => void;
   onClose: () => void;
 }
 

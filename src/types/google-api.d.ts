@@ -115,6 +115,7 @@ declare namespace google {
         token_type: string;
         scope: string;
         error?: string;
+        error_description?: string;
       }
 
       function initTokenClient(config: {
