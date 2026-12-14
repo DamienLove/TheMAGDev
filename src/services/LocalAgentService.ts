@@ -42,10 +42,15 @@ class LocalAgentService {
       return Promise.resolve();
     }
 
+    // Optional shared secret. Set VITE_LOCAL_AGENT_TOKEN to match
+    // THEMAG_AGENT_TOKEN on the local agent.
+    const token = import.meta.env.VITE_LOCAL_AGENT_TOKEN;
+    const target = token ? `${url}?token=${encodeURIComponent(token)}` : url;
+
     return new Promise((resolve, reject) => {
       this.emitStatus('connecting');
       try {
-        const socket = new WebSocket(url);
+        const socket = new WebSocket(target);
         this.socket = socket;
 
         socket.onopen = () => {

@@ -459,7 +459,7 @@ const CodeEditorContent: React.FC = () => {
 
   const bringToFront = (id: ModuleId) => {
     setFloatingPanels(prev => {
-      const maxZ = Math.max(...Object.values(prev).map(p => p.zIndex));
+      const maxZ = Math.max(...Object.values(prev).map((p: FloatingPanelState) => p.zIndex));
       return {
         ...prev,
         [id]: { ...prev[id], zIndex: maxZ + 1 },

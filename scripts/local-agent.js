@@ -4,26 +4,56 @@ import path from 'path';
 import os from 'os';
 
 const PORT = Number(process.env.THEMAG_AGENT_PORT || 4477);
+// Optional shared secret. Set THEMAG_AGENT_TOKEN here and VITE_LOCAL_AGENT_TOKEN
+// in the web app to require a token on every connection.
+const TOKEN = process.env.THEMAG_AGENT_TOKEN || '';
 
 const ALLOWED_ORIGINS = [
   'https://themag.dev',
   'https://stackblitz.io'
 ];
 
+// The dev server picks a free port, so allow any localhost port.
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+function requestToken(req) {
+  try {
+    const url = new URL(req.url || '/', 'http://localhost');
+    return url.searchParams.get('token') || '';
+  } catch {
+    return '';
+  }
+}
+
+function isAllowed(info) {
+  if (TOKEN && requestToken(info.req) !== TOKEN) {
+    return false;
+  }
+  const origin = info.origin;
+  // Browsers always send Origin on a WebSocket handshake.
+  // A missing Origin means a non-browser client, which we do not trust.
+  if (!origin) {
+    return false;
+  }
+  return LOCAL_ORIGIN.test(origin) || ALLOWED_ORIGINS.includes(origin);
+}
+
 const wss = new WebSocketServer({
   port: PORT,
   verifyClient: (info, cb) => {
-    const origin = info.origin;
-    if (!origin || ALLOWED_ORIGINS.includes(origin) || origin?.startsWith('http://localhost:')) {
+    if (isAllowed(info)) {
       cb(true);
     } else {
-      console.warn(`[Security] Blocked unauthorized connection attempt from origin: ${origin}`);
+      console.warn(`[Security] Blocked connection attempt from origin: ${info.origin || '(none)'}`);
       cb(false, 403, 'Forbidden');
     }
   }
 });
 
 console.log(`TheMAG.dev local agent listening on ws://localhost:${PORT}`);
+if (TOKEN) {
+  console.log('Token required: clients must connect with ?token=<THEMAG_AGENT_TOKEN>');
+}
 
 wss.on('connection', (ws) => {
   let cwd = process.cwd();

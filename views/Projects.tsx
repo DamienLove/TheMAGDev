@@ -12,7 +12,7 @@ interface Project {
   stars: string;
   thumbnail: string;
   platforms: string[];
-  status: 'New' | 'Popular' | 'Updated' | 'Verified';
+  status: 'New' | 'Popular' | 'Updated' | 'Verified' | 'Trending';
 }
 
 interface ProjectsProps {

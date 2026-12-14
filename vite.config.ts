@@ -15,6 +15,20 @@ export default defineConfig(({ mode }) => {
         },
       },
       plugins: [react()],
+      build: {
+        rollupOptions: {
+          output: {
+            manualChunks(id: string) {
+              if (!id.includes('node_modules')) return undefined;
+              if (id.includes('monaco-editor')) return 'monaco';
+              if (id.includes('@xterm')) return 'xterm';
+              if (id.includes('firebase')) return 'firebase';
+              if (id.includes('@revenuecat')) return 'revenuecat';
+              return 'vendor';
+            },
+          },
+        },
+      },
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
         'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
